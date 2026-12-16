@@ -591,6 +591,12 @@
             </div>
             <div class="form-row">
                 <div class="form-group">
+                    <label for="colAlbum">// album (comma separated) //</label>
+                    <input type="text" id="colAlbum" placeholder="e.g., tålamod">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
                     <label for="audioFile">// audio file //</label>
                     <input type="file" id="audioFile" accept="audio/*" required>
                 </div>
@@ -693,6 +699,10 @@
                 <div class="form-group">
                     <label for="editGenre">// genre //</label>
                     <input type="text" id="editGenre">
+                </div>
+                <div class="form-group">
+                    <label for="editAlbum">// album //</label>
+                    <input type="text" id="editAlbum">
                 </div>
                 <div class="form-group">
                     <label for="editAudioFile">// replace audio (optional) //</label>
@@ -962,6 +972,7 @@
                 const producer = parseArrayInput(document.getElementById('colProducer').value);
                 const producer_tag = parseArrayInput(document.getElementById('colProducerTag').value);
                 const genre = parseArrayInput(document.getElementById('colGenre').value);
+                const album = parseArrayInput(document.getElementById('colAlbum').value);
 
                 const safeAudioName = `${Date.now()}_${audioFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
                 const { error: audioErr } = await sb.storage
@@ -990,7 +1001,8 @@
                     record_label,
                     producer,
                     producer_tag,
-                    genre
+                    genre,
+                    album
                 }]);
                 if (dbErr) throw dbErr;
 
@@ -1049,6 +1061,7 @@
             document.getElementById('editProducer').value = getTagList(track.producer).join(', ');
             document.getElementById('editProducerTag').value = getTagList(track.producer_tag).join(', ');
             document.getElementById('editGenre').value = getTagList(track.genre).join(', ');
+            document.getElementById('editAlbum').value = getTagList(track.album).join(', ');
             document.getElementById('editAudioFile').value = '';
             document.getElementById('editImageFile').value = '';
 
@@ -1081,7 +1094,8 @@
                     record_label: parseArrayInput(document.getElementById('editRecordLabel').value),
                     producer: parseArrayInput(document.getElementById('editProducer').value),
                     producer_tag: parseArrayInput(document.getElementById('editProducerTag').value),
-                    genre: parseArrayInput(document.getElementById('editGenre').value)
+                    genre: parseArrayInput(document.getElementById('editGenre').value),
+                    album: parseArrayInput(document.getElementById('editAlbum').value)
                 };
 
                 const newAudio = document.getElementById('editAudioFile').files[0];
@@ -1273,7 +1287,8 @@
                         ...getTagList(t.record_label),
                         ...getTagList(t.producer),
                         ...getTagList(t.producer_tag),
-                        ...getTagList(t.genre)
+                        ...getTagList(t.genre),
+                        ...getTagList(t.album)
                     ].map(tag => tag.toLowerCase());
 
                     return combined.some(tag => tag.includes(activeTagSearch));
@@ -1330,8 +1345,14 @@
                     'font-size:0.75rem; background:rgba(0,255,102,0.1); color:#00ff66; border:1px solid #00ff66; padding:2px 6px; border-radius:3px; cursor:pointer;',
                     '流派 //'
                 );
+                const albumPills = renderPillGroup(
+                    track.album,
+                    'tag-album',
+                    'font-size:0.75rem; background:rgba(244,114,182,0.12); color:#f472b6; border:1px solid #f472b6; padding:2px 6px; border-radius:3px; cursor:pointer;',
+                    '专辑 //'
+                );
 
-                const allPills = artistPills + labelPills + producerPills + prodtagPills + genrePills;
+                const allPills = artistPills + labelPills + producerPills + prodtagPills + genrePills + albumPills;
                 const tagsHtml = allPills
                     ? `<div class="track-tags" style="display: flex; gap: 6px; margin: 8px 0; flex-wrap: wrap;">${allPills}</div>`
                     : '';
