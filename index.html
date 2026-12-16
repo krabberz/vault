@@ -7,6 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Supabase JS SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         :root {
@@ -490,7 +491,7 @@
             border: 1px solid var(--panel-border);
             padding: 2rem;
             width: 100%;
-            max-width: 500px;
+            max-width: 540px;
             max-height: 90vh;
             overflow-y: auto;
             box-shadow: 0 0 20px rgba(0,0,0,0.8);
@@ -566,16 +567,26 @@
             </div>
             <div class="form-row">
                 <div class="form-group">
-                    <label for="tagProducer">// producer (comma separated) //</label>
-                    <input type="text" id="tagProducer" placeholder="e.g., mk, ghouulin">
+                    <label for="colArtist">// artist (comma separated) //</label>
+                    <input type="text" id="colArtist" placeholder="e.g., mk, suno">
                 </div>
                 <div class="form-group">
-                    <label for="tagProdtag">// prodtag (comma separated) //</label>
-                    <input type="text" id="tagProdtag" placeholder="e.g., yung plinki board">
+                    <label for="colRecordLabel">// record label (comma separated) //</label>
+                    <input type="text" id="colRecordLabel" placeholder="e.g., independent">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="colProducer">// producer (comma separated) //</label>
+                    <input type="text" id="colProducer" placeholder="e.g., mk, ghouulin">
                 </div>
                 <div class="form-group">
-                    <label for="tagGenre">// genre (comma separated) //</label>
-                    <input type="text" id="tagGenre" placeholder="e.g., trap, lofi">
+                    <label for="colProducerTag">// producer tag (comma separated) //</label>
+                    <input type="text" id="colProducerTag" placeholder="e.g., yung plinki board">
+                </div>
+                <div class="form-group">
+                    <label for="colGenre">// genre (comma separated) //</label>
+                    <input type="text" id="colGenre" placeholder="e.g., trap, lofi">
                 </div>
             </div>
             <div class="form-row">
@@ -661,17 +672,27 @@
                         <input type="date" id="editTrackDate">
                     </div>
                 </div>
-                <div class="form-group">
-                    <label for="editTagProducer">// producer //</label>
-                    <input type="text" id="editTagProducer">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="editArtist">// artist //</label>
+                        <input type="text" id="editArtist">
+                    </div>
+                    <div class="form-group">
+                        <label for="editRecordLabel">// record label //</label>
+                        <input type="text" id="editRecordLabel">
+                    </div>
                 </div>
                 <div class="form-group">
-                    <label for="editTagProdtag">// prodtag //</label>
-                    <input type="text" id="editTagProdtag">
+                    <label for="editProducer">// producer //</label>
+                    <input type="text" id="editProducer">
                 </div>
                 <div class="form-group">
-                    <label for="editTagGenre">// genre //</label>
-                    <input type="text" id="editTagGenre">
+                    <label for="editProducerTag">// producer tag //</label>
+                    <input type="text" id="editProducerTag">
+                </div>
+                <div class="form-group">
+                    <label for="editGenre">// genre //</label>
+                    <input type="text" id="editGenre">
                 </div>
                 <div class="form-group">
                     <label for="editAudioFile">// replace audio (optional) //</label>
@@ -716,11 +737,9 @@
         window.addEventListener('DOMContentLoaded', async () => {
             checkLarryEasterEgg();
 
-            // Check existing Supabase session
             const { data: { session } } = await sb.auth.getSession();
             handleSessionChange(session);
 
-            // Listen for login/logout state changes
             sb.auth.onAuthStateChange((_event, session) => {
                 handleSessionChange(session);
             });
@@ -729,7 +748,6 @@
         function handleSessionChange(session) {
             if (session && session.user) {
                 isLoggedIn = true;
-                // Extract username before '@vault.local' (e.g. 'admin', 'guest1', 'guest2')
                 currentUserRole = session.user.email.split('@')[0];
             } else {
                 isLoggedIn = false;
@@ -869,7 +887,6 @@
             let userVal = document.getElementById('username').value.trim().toLowerCase();
             const passVal = document.getElementById('password').value;
 
-            // Allow typing just "admin", "guest1", "guest2" or full email
             const email = userVal.includes('@') ? userVal : `${userVal}@vault.local`;
 
             const { error } = await sb.auth.signInWithPassword({
@@ -890,11 +907,13 @@
             document.getElementById('uploadDrawer').classList.toggle('active');
         }
 
-        function parseTagInput(str) {
-            return str.split(',').map(s => s.trim()).filter(Boolean);
+        function parseArrayInput(str) {
+            return String(str || '')
+                .split(',')
+                .map(s => s.trim())
+                .filter(s => s && s.toLowerCase() !== 'none');
         }
 
-        // Upload new track to Supabase Storage + Database
         document.getElementById('trackForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             if (currentUserRole !== 'admin') return;
@@ -910,20 +929,18 @@
                 const audioFile = document.getElementById('audioFile').files[0];
                 const imageFile = document.getElementById('imageFile').files[0] || null;
 
-                const tags = {
-                    producer: parseTagInput(document.getElementById('tagProducer').value),
-                    prodtag: parseTagInput(document.getElementById('tagProdtag').value),
-                    genre: parseTagInput(document.getElementById('tagGenre').value)
-                };
+                const artist = parseArrayInput(document.getElementById('colArtist').value);
+                const record_label = parseArrayInput(document.getElementById('colRecordLabel').value);
+                const producer = parseArrayInput(document.getElementById('colProducer').value);
+                const producer_tag = parseArrayInput(document.getElementById('colProducerTag').value);
+                const genre = parseArrayInput(document.getElementById('colGenre').value);
 
-                // Upload audio to private bucket by default (since new tracks start private)
                 const safeAudioName = `${Date.now()}_${audioFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
                 const { error: audioErr } = await sb.storage
                     .from('vault-private')
                     .upload(safeAudioName, audioFile);
                 if (audioErr) throw audioErr;
 
-                // Upload cover image to public bucket if provided
                 let imagePath = '';
                 if (imageFile) {
                     const safeImgName = `${Date.now()}_${imageFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
@@ -934,7 +951,6 @@
                     imagePath = safeImgName;
                 }
 
-                // Insert metadata row
                 const { error: dbErr } = await sb.from('tracks').insert([{
                     title,
                     audio_path: safeAudioName,
@@ -942,7 +958,11 @@
                     track_date: trackDate,
                     notes,
                     is_public: false,
-                    tags
+                    artist,
+                    record_label,
+                    producer,
+                    producer_tag,
+                    genre
                 }]);
                 if (dbErr) throw dbErr;
 
@@ -957,7 +977,6 @@
             }
         });
 
-        // Toggle Public / Restricted (moves audio file between public and private buckets!)
         async function toggleVisibility(id) {
             if (currentUserRole !== 'admin') return;
             const track = vaultTracks.find(t => t.id === id);
@@ -968,7 +987,6 @@
             const toBucket = newPublicState ? 'vault-public' : 'vault-private';
 
             try {
-                // Download from current bucket and re-upload to target bucket
                 const { data: fileBlob, error: dlErr } = await sb.storage.from(fromBucket).download(track.audio_path);
                 if (dlErr) throw dlErr;
 
@@ -997,9 +1015,11 @@
             document.getElementById('editTitle').value = track.title || '';
             document.getElementById('editTrackDate').value = track.track_date || '';
             document.getElementById('editNotes').value = track.notes || '';
-            document.getElementById('editTagProducer').value = (track.tags?.producer || []).join(', ');
-            document.getElementById('editTagProdtag').value = (track.tags?.prodtag || []).join(', ');
-            document.getElementById('editTagGenre').value = (track.tags?.genre || []).join(', ');
+            document.getElementById('editArtist').value = getTagList(track.artist).join(', ');
+            document.getElementById('editRecordLabel').value = getTagList(track.record_label).join(', ');
+            document.getElementById('editProducer').value = getTagList(track.producer).join(', ');
+            document.getElementById('editProducerTag').value = getTagList(track.producer_tag).join(', ');
+            document.getElementById('editGenre').value = getTagList(track.genre).join(', ');
             document.getElementById('editAudioFile').value = '';
             document.getElementById('editImageFile').value = '';
 
@@ -1028,11 +1048,11 @@
                     title: document.getElementById('editTitle').value,
                     track_date: document.getElementById('editTrackDate').value || null,
                     notes: document.getElementById('editNotes').value,
-                    tags: {
-                        producer: parseTagInput(document.getElementById('editTagProducer').value),
-                        prodtag: parseTagInput(document.getElementById('editTagProdtag').value),
-                        genre: parseTagInput(document.getElementById('editTagGenre').value)
-                    }
+                    artist: parseArrayInput(document.getElementById('editArtist').value),
+                    record_label: parseArrayInput(document.getElementById('editRecordLabel').value),
+                    producer: parseArrayInput(document.getElementById('editProducer').value),
+                    producer_tag: parseArrayInput(document.getElementById('editProducerTag').value),
+                    genre: parseArrayInput(document.getElementById('editGenre').value)
                 };
 
                 const newAudio = document.getElementById('editAudioFile').files[0];
@@ -1115,14 +1135,12 @@
         }
 
         async function loadAndRender() {
-            // RLS automatically restricts logged-out users to is_public = true rows
             const { data, error } = await sb.from('tracks').select('*');
             if (error) {
                 document.getElementById('trackList').innerHTML = `<div class="empty-state">// DATABASE ERROR: ${escapeHtml(error.message)} //</div>`;
                 return;
             }
 
-            // Resolve playable audio URLs (public URL vs temporary signed URL for private tracks)
             vaultTracks = await Promise.all((data || []).map(async (track) => {
                 let resolvedAudioUrl = '';
                 if (track.audio_path) {
@@ -1183,6 +1201,12 @@
                 .filter(t => t && t.toLowerCase() !== 'none');
         }
 
+        function renderPillGroup(values, className, style, icon) {
+            return getTagList(values)
+                .map(v => `<span class="tag ${className}" style="${style}" onclick="filterByTag('${escapeHtml(v)}')">${icon} ${escapeHtml(v)}</span>`)
+                .join('');
+        }
+
         function renderUI(tracks) {
             document.getElementById('count-all').textContent = tracks.length;
             document.getElementById('count-public').textContent = tracks.filter(t => t.is_public).length;
@@ -1193,12 +1217,15 @@
                 if (activeFilter === 'private' && t.is_public) return false;
 
                 if (activeTagSearch) {
-                    const producers = getTagList(t.tags?.producer);
-                    const prodtags = getTagList(t.tags?.prodtag);
-                    const genres = getTagList(t.tags?.genre);
+                    const combined = [
+                        ...getTagList(t.artist),
+                        ...getTagList(t.record_label),
+                        ...getTagList(t.producer),
+                        ...getTagList(t.producer_tag),
+                        ...getTagList(t.genre)
+                    ].map(tag => tag.toLowerCase());
 
-                    const allTags = [...producers, ...prodtags, ...genres].map(tag => tag.toLowerCase());
-                    return allTags.some(tag => tag.includes(activeTagSearch));
+                    return combined.some(tag => tag.includes(activeTagSearch));
                 }
 
                 return true;
@@ -1222,34 +1249,41 @@
 
                 const displayDate = track.track_date ? track.track_date : "UNKNOWN";
 
-                let tagsHtml = '';
-                if (track.tags) {
-                    const producers = getTagList(track.tags.producer);
-                    const prodtags = getTagList(track.tags.prodtag);
-                    const genres = getTagList(track.tags.genre);
+                const artistPills = renderPillGroup(
+                    track.artist,
+                    'tag-artist',
+                    'font-size:0.75rem; background:rgba(226,232,240,0.08); color:#e2e8f0; border:1px solid #94a3b8; padding:2px 6px; border-radius:3px; cursor:pointer;',
+                    '🎤'
+                );
+                const labelPills = renderPillGroup(
+                    track.record_label,
+                    'tag-label',
+                    'font-size:0.75rem; background:rgba(168,85,247,0.12); color:#c084fc; border:1px solid #a855f7; padding:2px 6px; border-radius:3px; cursor:pointer;',
+                    '💿'
+                );
+                const producerPills = renderPillGroup(
+                    track.producer,
+                    'tag-producer',
+                    'font-size:0.75rem; background:rgba(255,153,0,0.1); color:#ff9900; border:1px solid #ff9900; padding:2px 6px; border-radius:3px; cursor:pointer;',
+                    '🎹'
+                );
+                const prodtagPills = renderPillGroup(
+                    track.producer_tag,
+                    'tag-prodtag',
+                    'font-size:0.75rem; background:rgba(0,240,255,0.1); color:#00f0ff; border:1px solid #00f0ff; padding:2px 6px; border-radius:3px; cursor:pointer;',
+                    '🏷️'
+                );
+                const genrePills = renderPillGroup(
+                    track.genre,
+                    'tag-genre',
+                    'font-size:0.75rem; background:rgba(0,255,102,0.1); color:#00ff66; border:1px solid #00ff66; padding:2px 6px; border-radius:3px; cursor:pointer;',
+                    '🎵'
+                );
 
-                    const producerPills = producers.map(p => 
-                        `<span class="tag tag-producer" style="font-size:0.75rem; background:rgba(255,153,0,0.1); color:#ff9900; border:1px solid #ff9900; padding:2px 6px; border-radius:3px; cursor:pointer;" onclick="filterByTag('${escapeHtml(p)}')">🎹 ${escapeHtml(p)}</span>`
-                    ).join('');
-
-                    const prodtagPills = prodtags.map(pt => 
-                        `<span class="tag tag-prodtag" style="font-size:0.75rem; background:rgba(0,240,255,0.1); color:#00f0ff; border:1px solid #00f0ff; padding:2px 6px; border-radius:3px; cursor:pointer;" onclick="filterByTag('${escapeHtml(pt)}')">🏷️ ${escapeHtml(pt)}</span>`
-                    ).join('');
-
-                    const genrePills = genres.map(g => 
-                        `<span class="tag tag-genre" style="font-size:0.75rem; background:rgba(0,255,102,0.1); color:#00ff66; border:1px solid #00ff66; padding:2px 6px; border-radius:3px; cursor:pointer;" onclick="filterByTag('${escapeHtml(g)}')">🎵 ${escapeHtml(g)}</span>`
-                    ).join('');
-
-                    if (producerPills || prodtagPills || genrePills) {
-                        tagsHtml = `
-                            <div class="track-tags" style="display: flex; gap: 6px; margin: 8px 0; flex-wrap: wrap;">
-                                ${producerPills}
-                                ${prodtagPills}
-                                ${genrePills}
-                            </div>
-                        `;
-                    }
-                }
+                const allPills = artistPills + labelPills + producerPills + prodtagPills + genrePills;
+                const tagsHtml = allPills
+                    ? `<div class="track-tags" style="display: flex; gap: 6px; margin: 8px 0; flex-wrap: wrap;">${allPills}</div>`
+                    : '';
 
                 return `
                     <div class="track-card">
