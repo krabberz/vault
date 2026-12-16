@@ -933,7 +933,7 @@
 
                 const safeAudioName = `${Date.now()}_${audioFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
                 const { error: audioErr } = await sb.storage
-                    .from('vault-private')
+                    .from('vaultpriv')
                     .upload(safeAudioName, audioFile);
                 if (audioErr) throw audioErr;
 
@@ -941,7 +941,7 @@
                 if (imageFile) {
                     const safeImgName = `${Date.now()}_${imageFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
                     const { error: imgErr } = await sb.storage
-                        .from('vault-public')
+                        .from('vaultpub')
                         .upload(safeImgName, imageFile);
                     if (imgErr) throw imgErr;
                     imagePath = safeImgName;
@@ -979,8 +979,8 @@
             if (!track) return;
 
             const newPublicState = !track.is_public;
-            const fromBucket = track.is_public ? 'vault-public' : 'vault-private';
-            const toBucket = newPublicState ? 'vault-public' : 'vault-private';
+            const fromBucket = track.is_public ? 'vaultpub' : 'vaultpriv';
+            const toBucket = newPublicState ? 'vaultpub' : 'vaultpriv';
 
             try {
                 const { data: fileBlob, error: dlErr } = await sb.storage.from(fromBucket).download(track.audio_path);
@@ -1055,7 +1055,7 @@
                 const newImage = document.getElementById('editImageFile').files[0];
 
                 if (newAudio) {
-                    const bucket = track.is_public ? 'vault-public' : 'vault-private';
+                    const bucket = track.is_public ? 'vaultpub' : 'vaultpriv';
                     const safeAudioName = `${Date.now()}_${newAudio.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
                     const { error: upErr } = await sb.storage.from(bucket).upload(safeAudioName, newAudio);
                     if (upErr) throw upErr;
@@ -1065,9 +1065,9 @@
 
                 if (newImage) {
                     const safeImgName = `${Date.now()}_${newImage.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-                    const { error: imgErr } = await sb.storage.from('vault-public').upload(safeImgName, newImage);
+                    const { error: imgErr } = await sb.storage.from('vaultpub').upload(safeImgName, newImage);
                     if (imgErr) throw imgErr;
-                    if (track.image_path) await sb.storage.from('vault-public').remove([track.image_path]);
+                    if (track.image_path) await sb.storage.from('vaultpub').remove([track.image_path]);
                     updates.image_path = safeImgName;
                 }
 
@@ -1092,9 +1092,9 @@
             if (!track) return;
 
             try {
-                const audioBucket = track.is_public ? 'vault-public' : 'vault-private';
+                const audioBucket = track.is_public ? 'vaultpub' : 'vaultpriv';
                 if (track.audio_path) await sb.storage.from(audioBucket).remove([track.audio_path]);
-                if (track.image_path) await sb.storage.from('vault-public').remove([track.image_path]);
+                if (track.image_path) await sb.storage.from('vaultpub').remove([track.image_path]);
 
                 const { error } = await sb.from('tracks').delete().eq('id', id);
                 if (error) throw error;
@@ -1141,17 +1141,17 @@
                 let resolvedAudioUrl = '';
                 if (track.audio_path) {
                     if (track.is_public) {
-                        const { data: pubData } = sb.storage.from('vault-public').getPublicUrl(track.audio_path);
+                        const { data: pubData } = sb.storage.from('vaultpub').getPublicUrl(track.audio_path);
                         resolvedAudioUrl = pubData.publicUrl;
                     } else {
-                        const { data: signedData } = await sb.storage.from('vault-private').createSignedUrl(track.audio_path, 3600);
+                        const { data: signedData } = await sb.storage.from('vaultpriv').createSignedUrl(track.audio_path, 3600);
                         resolvedAudioUrl = signedData ? signedData.signedUrl : '';
                     }
                 }
 
                 let resolvedImageUrl = '';
                 if (track.image_path) {
-                    const { data: imgData } = sb.storage.from('vault-public').getPublicUrl(track.image_path);
+                    const { data: imgData } = sb.storage.from('vaultpub').getPublicUrl(track.image_path);
                     resolvedImageUrl = imgData.publicUrl;
                 }
 
