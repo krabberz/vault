@@ -640,7 +640,7 @@
             <h2 class="modal-title">// AUTHENTICATE //</h2>
             <form id="loginForm">
                 <div class="form-group">
-                    <label for="username">// identifier (admin / guest1 / guest2) //</label>
+                    <label for="username">// identifier //</label>
                     <input type="text" id="username" required autocomplete="off">
                 </div>
                 <div class="form-group">
@@ -717,13 +717,9 @@
     </div>
 
     <script>
-        // =====================================================================
-        // SUPABASE CONFIGURATION
-        // Replace these two values with your Project URL & Anon Public Key
-        // =====================================================================
-        const SUPABASE_URL = "https://YOUR_PROJECT_ID.supabase.co";
-        const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
-        const ADMIN_EMAIL = "admin@vault.local";
+        const SUPABASE_URL = "https://slnroorcngkfldjhhcxy.supabase.co";
+        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNsbnJvb3JjbmdrZmxkamhoY3h5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0NTUyODQsImV4cCI6MjExMzAzMTI4NH0.oR-QOUg7wujJDaX3AsMSToHiPS1e9zqhSJKedNxPoH0";
+        const ADMIN_EMAIL = "mk@vault.local";
 
         const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
