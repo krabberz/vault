@@ -7,6 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Supabase JS SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         :root {
@@ -633,6 +634,7 @@
         <div class="empty-state">// INITIALIZING VAULT CONNECTION... //</div>
     </main>
 
+    <!-- Login Modal -->
     <div id="loginModal" class="modal-overlay">
         <div class="modal">
             <h2 class="modal-title">// AUTHENTICATE //</h2>
@@ -654,6 +656,7 @@
         </div>
     </div>
 
+    <!-- Edit Track Modal -->
     <div id="editModal" class="modal-overlay">
         <div class="modal">
             <h2 class="modal-title">// EDIT TRACK ENTRY //</h2>
@@ -727,6 +730,7 @@
         let currentUserRole = null;
         let currentUserEmail = null;
         let isLoggedIn = false;
+        let isLoadingTracks = false;
 
         function isAdminUser() {
             return isLoggedIn && (
@@ -917,6 +921,27 @@
                 .filter(s => s && s.toLowerCase() !== 'none');
         }
 
+        function normalizeStoragePath(rawPath, bucketName) {
+            let clean = String(rawPath || '').trim();
+            if (!clean) return '';
+            if (/^https?:\/\//i.test(clean)) {
+                try {
+                    const u = new URL(clean);
+                    const marker = `/object/public/${bucketName}/`;
+                    const signMarker = `/object/sign/${bucketName}/`;
+                    const idxPub = u.pathname.indexOf(marker);
+                    const idxSign = u.pathname.indexOf(signMarker);
+                    if (idxPub !== -1) clean = u.pathname.slice(idxPub + marker.length);
+                    else if (idxSign !== -1) clean = u.pathname.slice(idxSign + signMarker.length);
+                } catch (_) {}
+            }
+            clean = decodeURIComponent(clean).replace(/^\/+/, '');
+            if (clean.startsWith(`${bucketName}/`)) {
+                clean = clean.slice(bucketName.length + 1);
+            }
+            return clean;
+        }
+
         document.getElementById('trackForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             if (!isAdminUser()) return;
@@ -988,18 +1013,19 @@
             const newPublicState = !track.is_public;
             const fromBucket = track.is_public ? 'vaultpub' : 'vaultpriv';
             const toBucket = newPublicState ? 'vaultpub' : 'vaultpriv';
+            const cleanAudioPath = normalizeStoragePath(track.audio_path, fromBucket);
 
             try {
-                const { data: fileBlob, error: dlErr } = await sb.storage.from(fromBucket).download(track.audio_path);
+                const { data: fileBlob, error: dlErr } = await sb.storage.from(fromBucket).download(cleanAudioPath);
                 if (dlErr) throw dlErr;
 
-                const { error: upErr } = await sb.storage.from(toBucket).upload(track.audio_path, fileBlob, { upsert: true });
+                const { error: upErr } = await sb.storage.from(toBucket).upload(cleanAudioPath, fileBlob, { upsert: true });
                 if (upErr) throw upErr;
 
-                await sb.storage.from(fromBucket).remove([track.audio_path]);
+                await sb.storage.from(fromBucket).remove([cleanAudioPath]);
 
                 const { error: dbErr } = await sb.from('tracks')
-                    .update({ is_public: newPublicState })
+                    .update({ is_public: newPublicState, audio_path: cleanAudioPath })
                     .eq('id', id);
                 if (dbErr) throw dbErr;
 
@@ -1066,7 +1092,8 @@
                     const safeAudioName = `${Date.now()}_${newAudio.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
                     const { error: upErr } = await sb.storage.from(bucket).upload(safeAudioName, newAudio);
                     if (upErr) throw upErr;
-                    if (track.audio_path) await sb.storage.from(bucket).remove([track.audio_path]);
+                    const oldAudioClean = normalizeStoragePath(track.audio_path, bucket);
+                    if (oldAudioClean) await sb.storage.from(bucket).remove([oldAudioClean]);
                     updates.audio_path = safeAudioName;
                 }
 
@@ -1074,7 +1101,8 @@
                     const safeImgName = `${Date.now()}_${newImage.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
                     const { error: imgErr } = await sb.storage.from('vaultpub').upload(safeImgName, newImage);
                     if (imgErr) throw imgErr;
-                    if (track.image_path) await sb.storage.from('vaultpub').remove([track.image_path]);
+                    const oldImgClean = normalizeStoragePath(track.image_path, 'vaultpub');
+                    if (oldImgClean) await sb.storage.from('vaultpub').remove([oldImgClean]);
                     updates.image_path = safeImgName;
                 }
 
@@ -1100,8 +1128,10 @@
 
             try {
                 const audioBucket = track.is_public ? 'vaultpub' : 'vaultpriv';
-                if (track.audio_path) await sb.storage.from(audioBucket).remove([track.audio_path]);
-                if (track.image_path) await sb.storage.from('vaultpub').remove([track.image_path]);
+                const cleanAudio = normalizeStoragePath(track.audio_path, audioBucket);
+                const cleanImage = normalizeStoragePath(track.image_path, 'vaultpub');
+                if (cleanAudio) await sb.storage.from(audioBucket).remove([cleanAudio]);
+                if (cleanImage) await sb.storage.from('vaultpub').remove([cleanImage]);
 
                 const { error } = await sb.from('tracks').delete().eq('id', id);
                 if (error) throw error;
@@ -1138,38 +1168,56 @@
         }
 
         async function loadAndRender() {
-            const { data, error } = await sb.from('tracks').select('*');
-            if (error) {
-                document.getElementById('trackList').innerHTML = `<div class="empty-state">// DATABASE ERROR: ${escapeHtml(error.message)} //</div>`;
-                return;
-            }
+            if (isLoadingTracks) return;
+            isLoadingTracks = true;
 
-            vaultTracks = await Promise.all((data || []).map(async (track) => {
-                let resolvedAudioUrl = '';
-                if (track.audio_path) {
-                    if (track.is_public) {
-                        const { data: pubData } = sb.storage.from('vaultpub').getPublicUrl(track.audio_path);
-                        resolvedAudioUrl = pubData.publicUrl;
-                    } else {
-                        const { data: signedData } = await sb.storage.from('vaultpriv').createSignedUrl(track.audio_path, 3600);
-                        resolvedAudioUrl = signedData ? signedData.signedUrl : '';
+            try {
+                const { data, error } = await sb.from('tracks').select('*');
+                if (error) {
+                    console.error('[vault] tracks select error:', error);
+                    document.getElementById('trackList').innerHTML = `<div class="empty-state">// DATABASE ERROR: ${escapeHtml(error.message)} //</div>`;
+                    return;
+                }
+
+                const rows = Array.isArray(data) ? data : [];
+
+                vaultTracks = await Promise.all(rows.map(async (track) => {
+                    let resolvedAudioUrl = '';
+                    if (track.audio_path) {
+                        if (track.is_public) {
+                            const cleanPubPath = normalizeStoragePath(track.audio_path, 'vaultpub');
+                            const { data: pubData } = sb.storage.from('vaultpub').getPublicUrl(cleanPubPath);
+                            resolvedAudioUrl = (pubData && pubData.publicUrl) ? pubData.publicUrl : '';
+                        } else if (isLoggedIn) {
+                            const cleanPrivPath = normalizeStoragePath(track.audio_path, 'vaultpriv');
+                            const { data: signedData, error: signErr } = await sb.storage
+                                .from('vaultpriv')
+                                .createSignedUrl(cleanPrivPath, 3600);
+                            if (signErr) {
+                                console.warn(`[vault] createSignedUrl failed for "${cleanPrivPath}":`, signErr.message);
+                            }
+                            resolvedAudioUrl = (signedData && signedData.signedUrl) ? signedData.signedUrl : '';
+                        }
                     }
-                }
 
-                let resolvedImageUrl = '';
-                if (track.image_path) {
-                    const { data: imgData } = sb.storage.from('vaultpub').getPublicUrl(track.image_path);
-                    resolvedImageUrl = imgData.publicUrl;
-                }
+                    let resolvedImageUrl = '';
+                    if (track.image_path) {
+                        const cleanImgPath = normalizeStoragePath(track.image_path, 'vaultpub');
+                        const { data: imgData } = sb.storage.from('vaultpub').getPublicUrl(cleanImgPath);
+                        resolvedImageUrl = (imgData && imgData.publicUrl) ? imgData.publicUrl : '';
+                    }
 
-                return {
-                    ...track,
-                    resolvedAudioUrl,
-                    resolvedImageUrl
-                };
-            }));
+                    return {
+                        ...track,
+                        resolvedAudioUrl,
+                        resolvedImageUrl
+                    };
+                }));
 
-            renderUI(vaultTracks);
+                renderUI(vaultTracks);
+            } finally {
+                isLoadingTracks = false;
+            }
         }
 
         function sortTracks(tracks, sortMode) {
