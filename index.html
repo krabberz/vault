@@ -7,7 +7,6 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <!-- Supabase JS SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         :root {
@@ -634,7 +633,6 @@
         <div class="empty-state">// INITIALIZING VAULT CONNECTION... //</div>
     </main>
 
-    <!-- Login Modal -->
     <div id="loginModal" class="modal-overlay">
         <div class="modal">
             <h2 class="modal-title">// AUTHENTICATE //</h2>
@@ -656,7 +654,6 @@
         </div>
     </div>
 
-    <!-- Edit Track Modal -->
     <div id="editModal" class="modal-overlay">
         <div class="modal">
             <h2 class="modal-title">// EDIT TRACK ENTRY //</h2>
@@ -727,8 +724,16 @@
         let activeFilter = 'all';
         let activeSort = 'date-desc';
         let activeTagSearch = '';
-        let currentUserRole = null; // 'admin', 'guest1', 'guest2', or null
+        let currentUserRole = null;
+        let currentUserEmail = null;
         let isLoggedIn = false;
+
+        function isAdminUser() {
+            return isLoggedIn && (
+                currentUserRole === 'admin' ||
+                (currentUserEmail && currentUserEmail.toLowerCase() === ADMIN_EMAIL.toLowerCase())
+            );
+        }
 
         window.addEventListener('DOMContentLoaded', async () => {
             checkLarryEasterEgg();
@@ -742,11 +747,13 @@
         });
 
         function handleSessionChange(session) {
-            if (session && session.user) {
+            if (session && session.user && session.user.email) {
                 isLoggedIn = true;
+                currentUserEmail = session.user.email;
                 currentUserRole = session.user.email.split('@')[0];
             } else {
                 isLoggedIn = false;
+                currentUserEmail = null;
                 currentUserRole = null;
             }
             updateAuthStateUI();
@@ -849,7 +856,7 @@
                 userTag.textContent = `// user: ${currentUserRole} //`;
                 authBtn.textContent = "// logout //";
                 privateTab.style.display = "block";
-                addTrackBtn.style.display = currentUserRole === 'admin' ? "block" : "none";
+                addTrackBtn.style.display = isAdminUser() ? "block" : "none";
             } else {
                 userTag.textContent = "// guest //";
                 authBtn.textContent = "// login //";
@@ -880,7 +887,7 @@
             const submitBtn = document.getElementById('loginSubmitBtn');
             submitBtn.disabled = true;
 
-            let userVal = document.getElementById('username').value.trim().toLowerCase();
+            const userVal = document.getElementById('username').value.trim().toLowerCase();
             const passVal = document.getElementById('password').value;
 
             const email = userVal.includes('@') ? userVal : `${userVal}@vault.local`;
@@ -912,7 +919,7 @@
 
         document.getElementById('trackForm').addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (currentUserRole !== 'admin') return;
+            if (!isAdminUser()) return;
 
             const submitBtn = document.getElementById('uploadSubmitBtn');
             submitBtn.disabled = true;
@@ -974,7 +981,7 @@
         });
 
         async function toggleVisibility(id) {
-            if (currentUserRole !== 'admin') return;
+            if (!isAdminUser()) return;
             const track = vaultTracks.find(t => t.id === id);
             if (!track) return;
 
@@ -1003,7 +1010,7 @@
         }
 
         function openEditModal(id) {
-            if (currentUserRole !== 'admin') return;
+            if (!isAdminUser()) return;
             const track = vaultTracks.find(t => t.id === id);
             if (!track) return;
 
@@ -1029,7 +1036,7 @@
 
         document.getElementById('editForm').addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (currentUserRole !== 'admin') return;
+            if (!isAdminUser()) return;
 
             const submitBtn = document.getElementById('editSubmitBtn');
             submitBtn.disabled = true;
@@ -1085,7 +1092,7 @@
         });
 
         async function deleteTrack(id) {
-            if (currentUserRole !== 'admin') return;
+            if (!isAdminUser()) return;
             if (!confirm("// CONFIRM: Permanently delete track entry and files? //")) return;
 
             const track = vaultTracks.find(t => t.id === id);
@@ -1197,9 +1204,9 @@
                 .filter(t => t && t.toLowerCase() !== 'none');
         }
 
-        function renderPillGroup(values, className, style, icon) {
+        function renderPillGroup(values, className, style, prefix) {
             return getTagList(values)
-                .map(v => `<span class="tag ${className}" style="${style}" onclick="filterByTag('${escapeHtml(v)}')">${icon} ${escapeHtml(v)}</span>`)
+                .map(v => `<span class="tag ${className}" style="${style}" onclick="filterByTag('${escapeHtml(v)}')">${prefix} ${escapeHtml(v)}</span>`)
                 .join('');
         }
 
@@ -1235,7 +1242,7 @@
                 return;
             }
 
-            const isAdmin = currentUserRole === 'admin';
+            const isAdmin = isAdminUser();
 
             trackList.innerHTML = sorted.map(track => {
                 let coverHtml = `<div class="track-cover-placeholder">// NO_ARTWORK //</div>`;
@@ -1249,31 +1256,31 @@
                     track.artist,
                     'tag-artist',
                     'font-size:0.75rem; background:rgba(226,232,240,0.08); color:#e2e8f0; border:1px solid #94a3b8; padding:2px 6px; border-radius:3px; cursor:pointer;',
-                    '🎤'
+                    '艺术家 //'
                 );
                 const labelPills = renderPillGroup(
                     track.record_label,
                     'tag-label',
                     'font-size:0.75rem; background:rgba(168,85,247,0.12); color:#c084fc; border:1px solid #a855f7; padding:2px 6px; border-radius:3px; cursor:pointer;',
-                    '💿'
+                    '唱片公司 //'
                 );
                 const producerPills = renderPillGroup(
                     track.producer,
                     'tag-producer',
                     'font-size:0.75rem; background:rgba(255,153,0,0.1); color:#ff9900; border:1px solid #ff9900; padding:2px 6px; border-radius:3px; cursor:pointer;',
-                    '🎹'
+                    '制片人 //'
                 );
                 const prodtagPills = renderPillGroup(
                     track.producer_tag,
                     'tag-prodtag',
                     'font-size:0.75rem; background:rgba(0,240,255,0.1); color:#00f0ff; border:1px solid #00f0ff; padding:2px 6px; border-radius:3px; cursor:pointer;',
-                    '🏷️'
+                    '标签 //'
                 );
                 const genrePills = renderPillGroup(
                     track.genre,
                     'tag-genre',
                     'font-size:0.75rem; background:rgba(0,255,102,0.1); color:#00ff66; border:1px solid #00ff66; padding:2px 6px; border-radius:3px; cursor:pointer;',
-                    '🎵'
+                    '流派 //'
                 );
 
                 const allPills = artistPills + labelPills + producerPills + prodtagPills + genrePills;
